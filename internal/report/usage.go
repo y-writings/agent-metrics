@@ -127,22 +127,41 @@ func sameInt(a, b *int64) bool {
 }
 
 func foldTokens(events []adapter.Event) (Tokens, []string) {
+	return foldCounters(events, eventTokens)
+}
+
+func eventTokens(event adapter.Event) Tokens {
+	return Tokens{
+		Input:      event.Input,
+		CacheRead:  event.CacheRead,
+		CacheWrite: event.CacheWrite,
+		Output:     event.Output,
+		Reasoning:  event.Reasoning,
+		Total:      event.Total,
+	}
+}
+
+func foldCounters[T any](rows []T, counters func(T) Tokens) (Tokens, []string) {
+	projected := make([]Tokens, len(rows))
+	for i, row := range rows {
+		projected[i] = counters(row)
+	}
 	var tokens Tokens
 	var partials []string
-	tokens.Input, partials = foldCounter(events, partials, "input", func(event adapter.Event) *int64 { return event.Input })
-	tokens.CacheRead, partials = foldCounter(events, partials, "cache_read", func(event adapter.Event) *int64 { return event.CacheRead })
-	tokens.CacheWrite, partials = foldCounter(events, partials, "cache_write", func(event adapter.Event) *int64 { return event.CacheWrite })
-	tokens.Output, partials = foldCounter(events, partials, "output", func(event adapter.Event) *int64 { return event.Output })
-	tokens.Reasoning, partials = foldCounter(events, partials, "reasoning", func(event adapter.Event) *int64 { return event.Reasoning })
-	tokens.Total, partials = foldCounter(events, partials, "total", func(event adapter.Event) *int64 { return event.Total })
+	tokens.Input, partials = foldCounter(projected, partials, "input", func(row Tokens) *int64 { return row.Input })
+	tokens.CacheRead, partials = foldCounter(projected, partials, "cache_read", func(row Tokens) *int64 { return row.CacheRead })
+	tokens.CacheWrite, partials = foldCounter(projected, partials, "cache_write", func(row Tokens) *int64 { return row.CacheWrite })
+	tokens.Output, partials = foldCounter(projected, partials, "output", func(row Tokens) *int64 { return row.Output })
+	tokens.Reasoning, partials = foldCounter(projected, partials, "reasoning", func(row Tokens) *int64 { return row.Reasoning })
+	tokens.Total, partials = foldCounter(projected, partials, "total", func(row Tokens) *int64 { return row.Total })
 	return tokens, partials
 }
 
-func foldCounter(events []adapter.Event, partials []string, metric string, get func(adapter.Event) *int64) (*int64, []string) {
+func foldCounter(rows []Tokens, partials []string, metric string, get func(Tokens) *int64) (*int64, []string) {
 	var sum int64
 	seen := 0
-	for _, event := range events {
-		value := get(event)
+	for _, row := range rows {
+		value := get(row)
 		if value == nil {
 			continue
 		}
@@ -152,7 +171,7 @@ func foldCounter(events []adapter.Event, partials []string, metric string, get f
 	if seen == 0 {
 		return nil, partials
 	}
-	if seen != len(events) {
+	if seen != len(rows) {
 		return nil, append(partials, metric)
 	}
 	return &sum, partials
@@ -183,33 +202,5 @@ func executionDiagnostic(code, message, agentID, executionID, metric, sourceID s
 }
 
 func foldUsageTokens(rows []Tokens) (Tokens, []string) {
-	var tokens Tokens
-	var partials []string
-	tokens.Input, partials = foldUsageCounter(rows, partials, "input", func(row Tokens) *int64 { return row.Input })
-	tokens.CacheRead, partials = foldUsageCounter(rows, partials, "cache_read", func(row Tokens) *int64 { return row.CacheRead })
-	tokens.CacheWrite, partials = foldUsageCounter(rows, partials, "cache_write", func(row Tokens) *int64 { return row.CacheWrite })
-	tokens.Output, partials = foldUsageCounter(rows, partials, "output", func(row Tokens) *int64 { return row.Output })
-	tokens.Reasoning, partials = foldUsageCounter(rows, partials, "reasoning", func(row Tokens) *int64 { return row.Reasoning })
-	tokens.Total, partials = foldUsageCounter(rows, partials, "total", func(row Tokens) *int64 { return row.Total })
-	return tokens, partials
-}
-
-func foldUsageCounter(rows []Tokens, partials []string, metric string, get func(Tokens) *int64) (*int64, []string) {
-	var sum int64
-	seen := 0
-	for _, row := range rows {
-		value := get(row)
-		if value == nil {
-			continue
-		}
-		seen++
-		sum += *value
-	}
-	if seen == 0 {
-		return nil, partials
-	}
-	if seen != len(rows) {
-		return nil, append(partials, metric)
-	}
-	return &sum, partials
+	return foldCounters(rows, func(row Tokens) Tokens { return row })
 }
