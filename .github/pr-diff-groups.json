@@ -10,13 +10,13 @@
 		{
 			"id": "tests",
 			"label": "テスト",
-			"includeSuffixes": [".test.ts"]
+			"includeSuffixes": ["_test.go"]
 		},
 		{
 			"id": "runtime",
 			"label": "実行コード",
-			"includeSuffixes": [".ts"],
-			"excludeSuffixes": [".test.ts"]
+			"includeSuffixes": [".go"],
+			"excludeSuffixes": ["_test.go"]
 		}
 	],
 	"fallbackLabel": "その他"
