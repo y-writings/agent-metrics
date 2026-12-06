@@ -9,6 +9,10 @@ import (
 
 type executionKey struct{ id, agent string }
 
+type selectedBoundary struct {
+	start, end *adapter.Event
+}
+
 // Collect selects one invocation of the requested agent and the explicit
 // descendants of that invocation. Relationships come only from execution links
 // and delegations, never from timestamps or working directories.
@@ -195,6 +199,7 @@ func Collect(product string, request adapter.Request, result adapter.ReadResult)
 		}
 	}
 	usageByKey := map[executionKey]string{}
+	boundaries := map[executionKey]selectedBoundary{}
 	for key := range included {
 		events := byKey[key]
 		if len(events) == 0 {
@@ -206,7 +211,8 @@ func Collect(product string, request adapter.Request, result adapter.ReadResult)
 			usageByKey[key] = "incomplete"
 			continue
 		}
-		execution, usageCompleteness := executionFrom(key, events, &report)
+		execution, usageCompleteness, startEvent, endEvent := executionFrom(key, events, &report)
+		boundaries[key] = selectedBoundary{start: startEvent, end: endEvent}
 		if spawn, ok := spawns[key]; ok {
 			if !spawn.Time.IsZero() {
 				value := spawn.Time
@@ -242,14 +248,15 @@ func Collect(product string, request adapter.Request, result adapter.ReadResult)
 		execution := &report.Executions[i]
 		if execution.ID == selected && execution.AgentID == native {
 			report.Status = execution.Status
+			bounds := boundaries[targetKey]
 			report.Timing = Timing{
 				StartedAt:           execution.StartedAt,
 				EndedAt:             execution.EndedAt,
 				ElapsedMilliseconds: execution.ElapsedMilliseconds,
-				StartDefinition:     definitionFrom(byKey[targetKey], true),
-				EndDefinition:       definitionFrom(byKey[targetKey], false),
-				StartSourceID:       sourceID(byKey[targetKey], true),
-				EndSourceID:         sourceID(byKey[targetKey], false),
+				StartDefinition:     boundaryDefinition(bounds.start, true),
+				EndDefinition:       boundaryDefinition(bounds.end, false),
+				StartSourceID:       boundarySourceID(bounds.start),
+				EndSourceID:         boundarySourceID(bounds.end),
 			}
 			report.Usage.Self = append([]ModelUsage(nil), execution.Usage...)
 			report.Usage.SelfCompleteness = execution.UsageCompleteness
@@ -353,7 +360,7 @@ func retainUnscoped(report ExecutionReport, native string, result adapter.ReadRe
 	return report
 }
 
-func executionFrom(key executionKey, events []adapter.Event, report *ExecutionReport) (Execution, string) {
+func executionFrom(key executionKey, events []adapter.Event, report *ExecutionReport) (Execution, string, *adapter.Event, *adapter.Event) {
 	execution := Execution{ID: key.id, AgentID: key.agent, Status: "in_progress", Usage: []ModelUsage{}, SourceIDs: []string{}}
 	var start, end, status *adapter.Event
 	for i := range events {
@@ -401,7 +408,6 @@ func executionFrom(key executionKey, events []adapter.Event, report *ExecutionRe
 	switch {
 	case execution.StartedAt == nil || execution.EndedAt == nil:
 		report.add(Diagnostic{Code: "missing_boundary", Message: fmt.Sprintf("execution %s lacks an explicit timestamped start or terminal event", key.id), Scope: "execution", AgentID: key.agent, ExecutionID: &key.id, Metric: "elapsed"})
-		// Without a terminal event the counters on hand are a subtotal, not a final total.
 		if end == nil && usage.completeness == "complete" {
 			usage.completeness = "partial"
 		}
@@ -412,7 +418,7 @@ func executionFrom(key executionKey, events []adapter.Event, report *ExecutionRe
 		value := execution.EndedAt.Sub(*execution.StartedAt).Milliseconds()
 		execution.ElapsedMilliseconds = &value
 	}
-	return execution, usage.completeness
+	return execution, usage.completeness, start, end
 }
 
 func (report *ExecutionReport) add(diagnostic Diagnostic) {
@@ -585,18 +591,11 @@ func subtreeCompleteness(usage map[executionKey]string, missing bool, subtree []
 	return worst
 }
 
-func definitionFrom(events []adapter.Event, start bool) string {
-	event := boundaryEvent(events, start)
-	if event == nil {
-		if start {
-			return "explicit execution start event"
-		}
-		return "explicit execution terminal event"
-	}
-	if start && event.StartDefinition != "" {
+func boundaryDefinition(event *adapter.Event, start bool) string {
+	if event != nil && start && event.StartDefinition != "" {
 		return event.StartDefinition
 	}
-	if !start && event.EndDefinition != "" {
+	if event != nil && !start && event.EndDefinition != "" {
 		return event.EndDefinition
 	}
 	if start {
@@ -605,29 +604,12 @@ func definitionFrom(events []adapter.Event, start bool) string {
 	return "explicit execution terminal event"
 }
 
-func sourceID(events []adapter.Event, start bool) *string {
-	event := boundaryEvent(events, start)
+func boundarySourceID(event *adapter.Event) *string {
 	if event == nil || event.ID == "" {
 		return nil
 	}
 	value := event.ID
 	return &value
-}
-
-func boundaryEvent(events []adapter.Event, start bool) *adapter.Event {
-	var chosen *adapter.Event
-	for i := range events {
-		event := &events[i]
-		kindStart := event.Kind == "task_start" || event.Kind == "execution_start"
-		kindEnd := event.Kind == "task_end" || event.Kind == "execution_end"
-		if start && !kindStart || !start && !kindEnd {
-			continue
-		}
-		if chosen == nil || (chosen.Time.IsZero() && !event.Time.IsZero()) || (!event.Time.IsZero() && ((start && event.Time.Before(chosen.Time)) || (!start && event.Time.After(chosen.Time)))) {
-			chosen = event
-		}
-	}
-	return chosen
 }
 
 func firstStatus(primary, fallback string) string {
