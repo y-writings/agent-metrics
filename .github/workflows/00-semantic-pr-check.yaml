@@ -12,7 +12,13 @@ jobs:
   semantic-pr:
     runs-on: ubuntu-latest
     steps:
-      - uses: y-writings/pr-title-action@a0e3ef247cea6dbbeb96b52ced711e5aede9bbfb
+      # This base predates pr-title.json. The pinned defaults match its 11 types.
+      - name: Validate title with the initial rules
+        if: github.event.pull_request.base.sha == '5e1d5513857f5bd9cac3dcae62150564da7c3bd4'
+        uses: y-writings/pr-title-action@a0e3ef247cea6dbbeb96b52ced711e5aede9bbfb
+      - name: Validate title with the base configuration
+        if: github.event.pull_request.base.sha != '5e1d5513857f5bd9cac3dcae62150564da7c3bd4'
+        uses: y-writings/pr-title-action@a0e3ef247cea6dbbeb96b52ced711e5aede9bbfb
         with:
           config-path: .github/pr-title.json
   skill-revision:
