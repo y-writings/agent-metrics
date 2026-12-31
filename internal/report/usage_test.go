@@ -3,7 +3,7 @@ package report
 import (
 	"testing"
 
-	"github.com/y-writings/agent-metrics/internal/adapter"
+	"github.com/yororaji/agent-metrics/internal/adapter"
 )
 
 func TestAggregateKeepsKnownZerosAndUnprovidedCounters(t *testing.T) {
