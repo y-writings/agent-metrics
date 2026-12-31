@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/y-writings/agent-metrics/internal/adapter"
+	"github.com/yororaji/agent-metrics/internal/adapter"
 )
 
 func p(n int64) *int64 { return &n }

@@ -8,8 +8,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/y-writings/agent-metrics/internal/adapter"
-	"github.com/y-writings/agent-metrics/internal/report"
+	"github.com/yororaji/agent-metrics/internal/adapter"
+	"github.com/yororaji/agent-metrics/internal/report"
 )
 
 func main() {

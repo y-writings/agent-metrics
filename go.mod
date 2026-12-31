@@ -1,4 +1,4 @@
-module github.com/y-writings/agent-metrics
+module github.com/yororaji/agent-metrics
 
 go 1.23
 

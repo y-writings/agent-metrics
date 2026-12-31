@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/y-writings/agent-metrics/internal/adapter"
+	"github.com/yororaji/agent-metrics/internal/adapter"
 )
 
 type executionKey struct{ id, agent string }
